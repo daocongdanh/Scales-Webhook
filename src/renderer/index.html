@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scales Watcher</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #1e1e2e;
+      color: #cdd6f4;
+      min-height: 100vh;
+    }
+    h1 { font-size: 1.1rem; margin: 0 0 16px 0; color: #89b4fa; }
+    .field {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      color: #a6adc8;
+      margin-bottom: 4px;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #45475a;
+      border-radius: 6px;
+      background: #313244;
+      color: #cdd6f4;
+      font-size: 13px;
+    }
+    input[type="text"]::placeholder { color: #6c7086; }
+    input[type="text"]:focus {
+      outline: none;
+      border-color: #89b4fa;
+    }
+    .buttons { display: flex; gap: 8px; margin-top: 18px; }
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-start {
+      background: #a6e3a1;
+      color: #1e1e2e;
+    }
+    .btn-stop {
+      background: #f38ba8;
+      color: #1e1e2e;
+    }
+    .btn-clear {
+      background: #6c7086;
+      color: #cdd6f4;
+    }
+    button:hover { opacity: 0.9; }
+    #status {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #a6e3a1;
+      min-height: 18px;
+    }
+    #status.error { color: #f38ba8; }
+    #logWrap { margin-top: 16px; }
+    #log {
+      padding: 10px;
+      background: #181825;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: 'Consolas', monospace;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    #logWrap:has(#log:empty) { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Scales Watcher</h1>
+  <div class="field">
+    <label>Đường dẫn file (lắng nghe chỉnh sửa – lấy dòng cuối)</label>
+    <input type="text" id="filePath" placeholder="C:\data\scale.txt" />
+  </div>
+  <div class="field">
+    <label>Đường dẫn folder (lắng nghe ảnh mới)</label>
+    <input type="text" id="folderPath" placeholder="C:\data\images" />
+  </div>
+  <div class="field">
+    <label>Webhook URL (POST khi đủ data + ảnh, để trống chỉ log)</label>
+    <input type="text" id="webhookUrl" placeholder="https://your-domain.com/webhook/scale/reading" />
+  </div>
+  <div class="buttons">
+    <button class="btn-start" id="btnStart">Bắt đầu lắng nghe</button>
+    <button class="btn-stop" id="btnStop">Dừng</button>
+    <button class="btn-clear" id="btnClearLog">Xóa log</button>
+  </div>
+  <div id="status"></div>
+  <div id="logWrap">
+    <div id="log"></div>
+  </div>
+
+  <script>
+    const filePathEl = document.getElementById('filePath');
+    const folderPathEl = document.getElementById('folderPath');
+    const webhookUrlEl = document.getElementById('webhookUrl');
+    const btnStart = document.getElementById('btnStart');
+    const btnStop = document.getElementById('btnStop');
+    const btnClearLog = document.getElementById('btnClearLog');
+    const statusEl = document.getElementById('status');
+    const logEl = document.getElementById('log');
+
+    function setStatus(msg, isError = false) {
+      statusEl.textContent = msg;
+      statusEl.className = isError ? 'error' : '';
+    }
+
+    function appendWebhookLog(data) {
+      const { payload, result, url } = data;
+      if (!result.sent) return;
+      const time = new Date().toLocaleTimeString('vi-VN');
+      const bodyStr = `scale_data: ${payload.fileLastLine}\n  scale_image: ${payload.newImagePath}`;
+      let responseStr = result.error ? `Lỗi: ${result.error}` : `Status: ${result.status}`;
+      if (result.body && Object.keys(result.body).length) responseStr += '\n  Body: ' + JSON.stringify(result.body);
+      const block = `[${time}] Gửi webhook → ${url || '(url)'}\n  Body:\n  ${bodyStr}\n  Response: ${responseStr}\n\n`;
+      logEl.textContent = block + (logEl.textContent || '');
+    }
+
+    function clearLog() {
+      logEl.textContent = '';
+    }
+
+    window.scalesAPI.onWebhookResult(appendWebhookLog);
+
+    btnClearLog.addEventListener('click', clearLog);
+
+    btnStart.addEventListener('click', async () => {
+      setStatus('Đang bắt đầu...');
+      const r = await window.scalesAPI.startWatch(filePathEl.value, folderPathEl.value, webhookUrlEl.value);
+      setStatus(r.message, !r.ok);
+    });
+
+    btnStop.addEventListener('click', async () => {
+      await window.scalesAPI.stopWatch();
+      setStatus('Đã dừng.');
+    });
+  </script>
+</body>
+</html>
